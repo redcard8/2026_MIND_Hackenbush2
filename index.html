@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Hackenbush: Mixed 10 Stages</title>
+    <style>
+        :root { --blue: #3498db; --red: #e74c3c; --green: #2ecc71; }
+        body { margin: 0; background: #0f172a; display: flex; flex-direction: column; align-items: center; font-family: sans-serif; overflow: hidden; touch-action: none; color: #f8fafc; }
+        .ui { position: absolute; top: 20px; text-align: center; pointer-events: none; width: 100%; z-index: 10; }
+        .status { font-size: 1.4rem; font-weight: bold; padding: 12px 30px; border-radius: 16px; background: rgba(30, 41, 59, 0.9); display: inline-block; border: 2px solid #334155; }
+        .blue-turn { color: var(--blue); border-color: var(--blue); }
+        .red-turn { color: var(--red); border-color: var(--red); }
+        .info { color: #94a3b8; font-size: 0.9rem; margin-top: 8px; font-weight: bold; }
+        .btns { position: absolute; bottom: 30px; display: flex; gap: 10px; z-index: 10; pointer-events: auto; }
+        button { padding: 15px 25px; border-radius: 12px; border: none; background: #1e293b; color: white; font-weight: bold; cursor: pointer; border: 1px solid #334155; }
+        canvas { background: #0f172a; display: block; }
+    </style>
+</head>
+<body>
+
+<div class="ui">
+    <div id="status" class="status blue-turn">BLUE'S TURN</div>
+    <div id="lvlName" class="info">Level 1</div>
+    <div style="color: var(--green); font-size: 0.8rem; margin-top: 5px;">초록색 선은 누구나 자를 수 있습니다!</div>
+</div>
+
+<canvas id="c"></canvas>
+
+<div class="btns">
+    <button onclick="changeLvl(-1)">이전</button>
+    <button onclick="reset()">리셋</button>
+    <button onclick="changeLvl(1)">다음</button>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+const lvlEl = document.getElementById('lvlName');
+
+let nodes = [], edges = [], turn = 'blue', currentLvl = 1, gameOver = false, particles = [];
+
+// 1~10단계 전체 데이터
+const levels = {
+    // 1-3단계: 분산된 지면의 이해 (기초)
+    1: { name: "Lv.1 삼각 지지대", 
+        nodes:[{x:0.3,y:0.9,g:true},{x:0.5,y:0.9,g:true},{x:0.7,y:0.9,g:true},{x:0.5,y:0.7},{x:0.5,y:0.5}], 
+        edges:[{n1:0,n2:3,c:'blue'},{n1:1,n2:3,c:'green'},{n1:2,n2:3,c:'red'},{n1:3,n2:4,c:'green'}] },
+    2: { name: "Lv.2 평행 세계", 
+        nodes:[{x:0.2,y:0.9,g:true},{x:0.4,y:0.9,g:true},{x:0.6,y:0.9,g:true},{x:0.8,y:0.9,g:true},{x:0.3,y:0.7},{x:0.7,y:0.7}], 
+        edges:[{n1:0,n2:4,c:'blue'},{n1:1,n2:4,c:'red'},{n1:2,n2:5,c:'blue'},{n1:3,n2:5,c:'red'},{n1:4,n2:5,c:'green'}] },
+    3: { name: "Lv.3 엇갈린 V", 
+        nodes:[{x:0.2,y:0.9,g:true},{x:0.5,y:0.9,g:true},{x:0.8,y:0.9,g:true},{x:0.35,y:0.6},{x:0.65,y:0.6}], 
+        edges:[{n1:0,n2:3,c:'blue'},{n1:1,n2:3,c:'green'},{n1:1,n2:4,c:'green'},{n1:2,n2:4,c:'red'}] },
+
+    // 4-6단계: 네트워크 구조 (중급)
+    4: { name: "Lv.4 공중 정원 다리", 
+        nodes:[{x:0.2,y:0.9,g:true},{x:0.5,y:0.9,g:true},{x:0.8,y:0.9,g:true},{x:0.2,y:0.6},{x:0.5,y:0.6},{x:0.8,y:0.6},{x:0.5,y:0.4}], 
+        edges:[{n1:0,n2:3,c:'blue'},{n1:1,n2:4,c:'green'},{n1:2,n2:5,c:'red'},{n1:3,n2:4,c:'green'},{n1:4,n2:5,c:'green'},{n1:4,n2:6,c:'blue'},{n1:4,n2:6,c:'red'}] },
+    5: { name: "Lv.5 4점 지지 사다리", 
+        nodes:[{x:0.2,y:0.9,g:true},{x:0.4,y:0.9,g:true},{x:0.6,y:0.9,g:true},{x:0.8,y:0.9,g:true},{x:0.3,y:0.7},{x:0.7,y:0.7},{x:0.5,y:0.5}], 
+        edges:[{n1:0,n2:4,c:'blue'},{n1:1,n2:4,c:'green'},{n1:2,n2:5,c:'green'},{n1:3,n2:5,c:'red'},{n1:4,n2:6,c:'red'},{n1:5,n2:6,c:'blue'}] },
+    6: { name: "Lv.6 지그재그 체인", 
+        nodes:[{x:0.1,y:0.9,g:true},{x:0.4,y:0.9,g:true},{x:0.7,y:0.9,g:true},{x:0.25,y:0.7},{x:0.55,y:0.7},{x:0.4,y:0.5},{x:0.5,y:0.3}], 
+        edges:[{n1:0,n2:3,c:'blue'},{n1:1,n2:3,c:'red'},{n1:1,n2:4,c:'blue'},{n1:2,n2:4,c:'red'},{n1:3,n2:5,c:'green'},{n1:4,n2:5,c:'green'},{n1:5,n2:6,c:'green'}] },
+
+    // 7-10단계: 고난도 전략 (연결 종속성 극대화)
+    7: { name: "Lv.7 님(Nim)의 요새", 
+        nodes:[{x:0.2,y:0.9,g:true},{x:0.3,y:0.9,g:true},{x:0.7,y:0.9,g:true},{x:0.8,y:0.9,g:true},{x:0.25,y:0.6},{x:0.75,y:0.6},{x:0.5,y:0.5}], 
+        edges:[{n1:0,n2:4,c:'blue'},{n1:1,n2:4,c:'red'},{n1:2,n2:5,c:'blue'},{n1:3,n2:5,c:'red'},{n1:4,n2:6,c:'green'},{n1:5,n2:6,c:'green'}] },
+    8: { name: "Lv.8 거미줄 아치", 
+        nodes:[{x:0.1,y:0.9,g:true},{x:0.3,y:0.9,g:true},{x:0.5,y:0.9,g:true},{x:0.7,y:0.9,g:true},{x:0.9,y:0.9,g:true},{x:0.3,y:0.6},{x:0.7,y:0.6},{x:0.5,y:0.4}], 
+        edges:[{n1:0,n2:5,c:'blue'},{n1:1,n2:5,c:'green'},{n1:2,n2:5,c:'red'},{n1:2,n2:6,c:'blue'},{n1:3,n2:6,c:'green'},{n1:4,n2:6,c:'red'},{n1:5,n2:7,c:'green'},{n1:6,n2:7,c:'green'}] },
+    9: { name: "Lv.9 뒤엉킨 숲 (Dense)", 
+        nodes:[{x:0.2,y:0.9,g:true},{x:0.5,y:0.9,g:true},{x:0.8,y:0.9,g:true},{x:0.3,y:0.7},{x:0.7,y:0.7},{x:0.5,y:0.5},{x:0.3,y:0.3},{x:0.7,y:0.3},{x:0.5,y:0.1}], 
+        edges:[{n1:0,n2:3,c:'blue'},{n1:1,n2:3,c:'red'},{n1:1,n2:4,c:'blue'},{n1:2,n2:4,c:'red'},{n1:3,n2:5,c:'green'},{n1:4,n2:5,c:'green'},{n1:3,n2:6,c:'red'},{n1:4,n2:7,c:'blue'},{n1:6,n2:8,c:'green'},{n1:7,n2:8,c:'green'}] },
+    10: { name: "Lv.10 수학적 카오스 V2", 
+        nodes:[{x:0.1,y:0.9,g:true},{x:0.3,y:0.9,g:true},{x:0.5,y:0.9,g:true},{x:0.7,y:0.9,g:true},{x:0.9,y:0.9,g:true},{x:0.2,y:0.7},{x:0.8,y:0.7},{x:0.4,y:0.5},{x:0.6,y:0.5},{x:0.5,y:0.3}], 
+        edges:[{n1:0,n2:5,c:'blue'},{n1:1,n2:5,c:'red'},{n1:2,n2:7,c:'green'},{n1:2,n2:8,c:'green'},{n1:3,n2:6,c:'blue'},{n1:4,n2:6,c:'red'},{n1:5,n2:7,c:'red'},{n1:6,n2:8,c:'blue'},{n1:7,n2:9,c:'green'},{n1:8,n2:9,c:'green'}] }
+};
+
+function applyPhysics() {
+    let connected = new Set();
+    nodes.forEach((n, i) => { if (n.g) connected.add(i); });
+    let changed = true;
+    while (changed) {
+        changed = false;
+        edges.forEach(e => {
+            if (connected.has(e.n1) && !connected.has(e.n2)) { connected.add(e.n2); changed = true; }
+            if (connected.has(e.n2) && !connected.has(e.n1)) { connected.add(e.n1); changed = true; }
+        });
+    }
+    const falling = edges.filter(e => !connected.has(e.n1) || !connected.has(e.n2));
+    edges = edges.filter(e => connected.has(e.n1) && connected.has(e.n2));
+    spawnParticles(falling);
+}
+
+function spawnParticles(removed) {
+    removed.forEach(e => {
+        const n1 = nodes[e.n1], n2 = nodes[e.n2];
+        const dist = Math.sqrt((n2.x-n1.x)**2 + (n2.y-n1.y)**2);
+        const color = e.c === 'blue' ? '#3498db' : (e.c === 'red' ? '#e74c3c' : '#2ecc71');
+        for (let i = 0; i < dist; i += 10) {
+            const r = i / dist;
+            particles.push({
+                x: n1.x + (n2.x-n1.x)*r, y: n1.y + (n2.y-n1.y)*r,
+                vx: (Math.random()-0.5)*12, vy: (Math.random()-1.2)*10,
+                color: color, life: 70
+            });
+        }
+    });
+}
+
+function init(lv) {
+    const data = JSON.parse(JSON.stringify(levels[lv]));
+    nodes = data.nodes.map(n => ({ x: n.x * canvas.width, y: n.y * canvas.height, g: n.g }));
+    edges = data.edges;
+    turn = 'blue'; gameOver = false; particles = [];
+    lvlEl.innerText = data.name;
+    updateStatus();
+}
+
+function updateStatus() {
+    statusEl.innerText = turn.toUpperCase() + "'S TURN";
+    statusEl.className = "status " + turn + "-turn";
+}
+
+function checkWin() {
+    const next = turn === 'blue' ? 'red' : 'blue';
+    const canMove = edges.some(e => e.c === next || e.c === 'green');
+    if (!canMove) {
+        statusEl.innerText = (turn === 'blue' ? "BLUE" : "RED") + " WIN!";
+        gameOver = true;
+    }
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(0, canvas.height*0.9 + 5); ctx.lineTo(canvas.width, canvas.height*0.9 + 5); ctx.stroke();
+    edges.forEach(e => {
+        ctx.beginPath();
+        ctx.strokeStyle = e.c === 'blue' ? '#3498db' : (e.c === 'red' ? '#e74c3c' : '#2ecc71');
+        ctx.lineWidth = 7; ctx.lineCap = 'round';
+        ctx.moveTo(nodes[e.n1].x, nodes[e.n1].y); ctx.lineTo(nodes[e.n2].x, nodes[e.n2].y); ctx.stroke();
+    });
+    nodes.forEach(n => {
+        ctx.fillStyle = n.g ? '#475569' : '#fff';
+        ctx.beginPath(); ctx.arc(n.x, n.y, 5, 0, Math.PI*2); ctx.fill();
+    });
+    for (let i = particles.length - 1; i >= 0; i--) {
+        let p = particles[i]; p.vy += 0.45; p.x += p.vx; p.y += p.vy; p.life--;
+        ctx.fillStyle = p.color; ctx.globalAlpha = p.life/70;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI*2); ctx.fill();
+        if (p.life <= 0) particles.splice(i, 1);
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(draw);
+}
+
+function handleInput(ix, iy) {
+    if (gameOver) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = ix - rect.left, y = iy - rect.top;
+
+    for (let i = edges.length - 1; i >= 0; i--) {
+        const e = edges[i];
+        // 내 색깔이거나 초록색인 경우만 선택 가능
+        if ((e.c === turn || e.c === 'green') && distToLine(x, y, nodes[e.n1].x, nodes[e.n1].y, nodes[e.n2].x, nodes[e.n2].y) < 25) {
+            
+            // 1. 선을 제거하고 파티클 생성
+            spawnParticles(edges.splice(i, 1));
+            
+            // 2. 물리 법칙 적용 (공중 분해되는 선들 제거)
+            applyPhysics();
+            
+            // 3. 현재 턴의 플레이어가 '마지막 유효한 수'를 두었는지 확인
+            // 다음 플레이어(상대방)가 자를 수 있는 선이 있는지 체크
+            const nextTurn = (turn === 'blue' ? 'red' : 'blue');
+            const canNextMove = edges.some(edge => edge.c === nextTurn || edge.c === 'green');
+
+            if (!canNextMove) {
+                // 상대방이 움직일 수 없다면 '현재 플레이어'가 승리!
+                statusEl.innerText = turn.toUpperCase() + " WIN!";
+                statusEl.className = "status " + turn + "-turn";
+                gameOver = true;
+            } else {
+                // 상대방이 움직일 수 있다면 턴을 넘김
+                turn = nextTurn;
+                updateStatus();
+            }
+            break;
+        }
+    }
+}
+function distToLine(px, py, x1, y1, x2, y2) {
+    const l2 = (x2-x1)**2 + (y2-y1)**2;
+    if (l2 === 0) return Math.sqrt((px-x1)**2 + (py-y1)**2);
+    let t = Math.max(0, Math.min(1, ((px-x1)*(x2-x1) + (py-y1)*(y2-y1)) / l2));
+    return Math.sqrt((px - (x1 + t*(x2-x1)))**2 + (py - (y1 + t*(y2-y1)))**2);
+}
+
+function changeLvl(d) { currentLvl = Math.max(1, Math.min(10, currentLvl + d)); init(currentLvl); }
+function reset() { init(currentLvl); }
+
+window.onload = () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    init(1);
+    draw();
+};
+window.addEventListener('resize', () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; init(currentLvl); });
+canvas.addEventListener('mousedown', e => handleInput(e.clientX, e.clientY));
+canvas.addEventListener('touchstart', e => { e.preventDefault(); handleInput(e.touches[0].clientX, e.touches[0].clientY); }, {passive:false});
+</script>
+</body>
+</html>
